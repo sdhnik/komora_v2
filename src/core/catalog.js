@@ -15,6 +15,7 @@ export const CATALOG = [
   C('кефір ряжан', 'milk', 'bottle', 1, 'l', '2-3d', 'fridge', 7),
   C('молок', 'milk', 'bottle', 1, 'l', '2-3d', 'fridge', 7),
   C('масло вершков вершкове', 'butter', 'pack', 200, 'g', '2w', 'fridge', 30),
+  C('збиті збит', 'sour_cream', 'bottle', 250, 'g', 'week', 'fridge', 14),
   C('вершк', 'milk', 'package', 200, 'ml', 'week', 'fridge', 7),
   C('сметан', 'milk', 'jar', 350, 'g', 'week', 'fridge', 10),
   C('кисломол творог сирн', 'curd', 'pack', 250, 'g', '2-3d', 'fridge', 5),
