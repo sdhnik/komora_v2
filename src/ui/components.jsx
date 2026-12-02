@@ -46,15 +46,16 @@ export function Head({ left, title, sub, right }) {
 }
 
 export function SyncButton({ pending, connected, status, onClick }) {
-  const error = connected && status === 'error';
-  const label = !connected ? 'Синхронізацію не підключено' : error ? 'Помилка синхронізації' : status === 'syncing' ? 'Синхронізую…' : pending ? `${pending} змін чекають` : 'Синхронізовано';
-  const stroke = !connected ? '#A4A9A5' : error ? '#D2401F' : '#141414';
+  const auth = connected && status === 'auth';
+  const error = connected && (status === 'error' || auth);
+  const label = !connected ? 'Синхронізацію не підключено' : auth ? 'Увійдіть у Google, щоб синхронізувати' : error ? 'Помилка синхронізації' : status === 'syncing' ? 'Синхронізую…' : pending ? `${pending} змін чекають` : 'Синхронізовано';
+  const stroke = !connected ? '#A4A9A5' : auth ? '#E0532A' : error ? '#D2401F' : '#141414';
   return (
     <button class={`round ${status === 'syncing' ? 'pulse' : ''}`} aria-label={label} title={label} onClick={onClick}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5H7z" stroke={stroke} />
         {connected && !error && !pending && status !== 'syncing' && <path d="M9.5 13.5l2 2 3.5-3.5" stroke="#2E9C6A" />}
-        {error && <path d="M12 10.5v3M12 15.8v.01" stroke="#D2401F" stroke-width="2" />}
+        {error && <path d="M12 10.5v3M12 15.8v.01" stroke={auth ? '#E0532A' : '#D2401F'} stroke-width="2" />}
         {connected && !error && pending > 0 && <text x="12" y="15.5" text-anchor="middle" font-size="7" font-weight="700" fill="#FF6A3D" stroke="none">{pending > 9 ? '9+' : pending}</text>}
       </svg>
     </button>
@@ -93,5 +94,20 @@ export function Stepper({ value, onDec, onInc }) {
       <span>{value}</span>
       <button class="plus" aria-label="Більше" onClick={onInc}><Ico name="plus" size={12} color="#fff" width={2.6} /></button>
     </div>
+  );
+}
+
+/** Кнопка входу в стилі Google. */
+export function GoogleButton({ label = 'Увійти з Google', busy, onClick }) {
+  return (
+    <button class="g-btn" disabled={busy} onClick={onClick}>
+      <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z" />
+        <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+        <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+        <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
+      </svg>
+      {busy ? 'Зачекайте…' : label}
+    </button>
   );
 }

@@ -1,115 +1,183 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { loadAll, saveProduct, addEvent, pendingCount, _reset, deleteProduct } from '../src/db.js';
-import { syncNow, ping, resetSyncState } from '../src/sync.js';
+import { loadAll, saveProduct, addEvent, pendingCount, _reset, deleteProduct, enqueueAll, setAuthor } from '../src/db.js';
+import { syncNow, resetSyncState } from '../src/sync.js';
+import { sheetsApi, PRODUCT_COLS, EVENT_COLS } from '../src/google/sheets.js';
 
-// Імітація Apps Script з тією ж логікою, що й apps-script/Code.gs (усе зберігається текстом).
-const P_COLS = ['id', 'name', 'icon', 'packType', 'packSize', 'unit', 'daysPerPack', 'perWeek', 'storage', 'shelfLifeDays', 'archived', 'deleted', 'updatedAt'];
-const E_COLS = ['id', 'date', 'productId', 'type', 'value', 'createdAt', 'seq'];
-const cell = (v) => (v === null || v === undefined ? '' : String(v));
-function fakeServer(key = 'k1') {
-  const s = { products: [], events: [] };
-  const json = (o) => ({ json: async () => o });
-  s.fetch = vi.fn(async (url, opts = {}) => {
-    if (opts.method === 'POST') {
-      const body = JSON.parse(opts.body);
-      if (body.key !== key) return json({ ok: false, error: 'key' });
-      const have = new Set(s.events.map((e) => e.id));
-      for (const e of body.events) if (!have.has(e.id)) { s.events.push(Object.fromEntries(E_COLS.map((c) => [c, cell(e[c])]))); have.add(e.id); }
-      for (const p of body.products) {
-        const row = Object.fromEntries(P_COLS.map((c) => [c, cell(p[c])]));
-        const i = s.products.findIndex((x) => x.id === p.id);
-        if (i < 0) s.products.push(row); else if (s.products[i].updatedAt < row.updatedAt) s.products[i] = row;
-      }
-      return json({ ok: true });
+// Імітація Google Sheets + Drive API: аркуші products і events як масиви рядків (перший — заголовки).
+function fakeGoogle({ token = 't1' } = {}) {
+  const g = { files: [], sheets: {} };
+  const json = (o, status = 200) => ({ ok: status < 300, status, json: async () => o });
+  const rangeRows = (range) => {
+    const [name, cells] = decodeURIComponent(range).split('!');
+    const start = Number((cells.split(':')[0].match(/\d+/) || [1])[0]);
+    return { name, start };
+  };
+  g.fetch = vi.fn(async (url, opts = {}) => {
+    if (opts.headers?.Authorization !== `Bearer ${token}`) return json({}, 401);
+    const u = new URL(url);
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (u.hostname === 'www.googleapis.com' && u.pathname === '/drive/v3/files') {
+      return json({ files: g.files.filter((f) => f.appProperties?.komora === 'v2').map(({ id }) => ({ id, name: 'Комора' })) });
     }
-    const q = new URL(url).searchParams;
-    if (q.get('key') !== key) return json({ ok: false, error: 'key' });
-    if (q.get('action') === 'ping') return json({ ok: true });
-    const from = Number(q.get('eventsFrom') || 0);
-    const since = q.get('productsSince') || '';
-    return json({ ok: true, events: s.events.slice(from), eventsTotal: s.events.length, products: s.products.filter((p) => p.updatedAt > since) });
+    if (u.pathname.startsWith('/drive/v3/files/')) {
+      const f = g.files.find((x) => x.id === u.pathname.split('/').pop());
+      if (!f) return json({}, 404);
+      Object.assign(f, body);
+      return json({ id: f.id });
+    }
+    if (u.pathname === '/v4/spreadsheets' && opts.method === 'POST') {
+      const id = `s${g.files.length + 1}`;
+      g.files.push({ id });
+      g.sheets[id] = { products: [PRODUCT_COLS], events: [EVENT_COLS] };
+      return json({ spreadsheetId: id });
+    }
+    const m = u.pathname.match(/^\/v4\/spreadsheets\/([^/]+)\/values(.*)$/);
+    const book = m && g.sheets[m[1]];
+    if (!book) return json({}, 404);
+    const rest = decodeURIComponent(m[2]);
+    if (rest === ':batchGet') {
+      const valueRanges = u.searchParams.getAll('ranges').map((r) => {
+        const { name, start } = rangeRows(r);
+        return { range: r, values: book[name].slice(start - 1).map((row) => [...row]) };
+      });
+      return json({ valueRanges });
+    }
+    if (rest === ':batchUpdate') {
+      for (const d of body.data) { const { name, start } = rangeRows(d.range); book[name][start - 1] = d.values[0]; }
+      return json({});
+    }
+    if (rest.endsWith(':append')) {
+      const { name } = rangeRows(rest.slice(1, -':append'.length));
+      book[name].push(...body.values);
+      return json({});
+    }
+    return json({}, 400);
   });
-  return s;
+  g.rows = (id, name) => g.sheets[id][name].slice(1).map((r) => Object.fromEntries(g.sheets[id][name][0].map((c, i) => [c, r[i]])));
+  return g;
 }
 
-const settings = { syncUrl: 'https://script.google.com/macros/s/X/exec', syncKey: 'k1' };
+const base = { icon: 'rice', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 14, storage: 'cupboard', shelfLifeDays: null };
 
 beforeEach(async () => {
   await _reset();
   indexedDB.deleteDatabase('komora-v2');
+  setAuthor('');
+});
+
+async function newSheet(g) {
+  const api = sheetsApi('t1', g.fetch);
+  return api.create();
+}
+
+describe('таблиця в Google Drive', () => {
+  it('створює позначену таблицю й знаходить її знову', async () => {
+    const g = fakeGoogle();
+    const api = sheetsApi('t1', g.fetch);
+    expect(await api.find()).toBeNull();
+    const id = await api.create();
+    expect(await api.find()).toBe(id);
+    expect(g.sheets[id].events[0]).toEqual(EVENT_COLS);
+  });
+
+  it('прострочений токен — помилка 401', async () => {
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    await expect(syncNow({ sheetId: id }, 'old', g.fetch)).rejects.toMatchObject({ status: 401 });
+  });
 });
 
 describe('синхронізація', () => {
-  it('відправляє чергу і очищає її', async () => {
-    const server = fakeServer();
-    globalThis.fetch = server.fetch;
-    const p = await saveProduct({ name: 'Гречка', icon: 'rice', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 14, storage: 'cupboard', shelfLifeDays: null });
+  it('відправляє чергу з автором і очищає її', async () => {
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    setAuthor('me@gmail.com');
+    const p = await saveProduct({ name: 'Гречка', ...base });
     await addEvent(p.id, 'bought', 2, '2026-11-29');
     expect(await pendingCount()).toBe(3);
 
-    const r = await syncNow(settings);
+    const r = await syncNow({ sheetId: id }, 't1', g.fetch);
     expect(r.pushed).toBe(3);
     expect(await pendingCount()).toBe(0);
-    expect(server.products).toHaveLength(1);
-    expect(server.events.map((e) => e.type)).toEqual(['added', 'bought']);
-    expect(server.events[1].value).toBe('2');
+    expect(g.rows(id, 'products')).toHaveLength(1);
+    const ev = g.rows(id, 'events');
+    expect(ev.map((e) => e.type)).toEqual(['added', 'bought']);
+    expect(ev[1]).toMatchObject({ value: 2, by: 'me@gmail.com' });
   });
 
-  it('забирає з таблиці нове і правки, зроблені на комп’ютері', async () => {
-    const server = fakeServer();
-    globalThis.fetch = server.fetch;
-    const p = await saveProduct({ name: 'Молоко', icon: 'milk', packType: 'bottle', packSize: 1, unit: 'l', daysPerPack: 3, storage: 'fridge', shelfLifeDays: 7 });
-    await syncNow(settings);
+  it('новий телефон: забирає все, а своє не дублює', async () => {
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    const p = await saveProduct({ name: 'Гречка', ...base });
+    await addEvent(p.id, 'bought', 1, '2026-11-29');
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    const before = g.rows(id, 'events').length;
 
-    // На комп'ютері перейменували товар і додали подію
-    server.products[0] = { ...server.products[0], name: 'Молоко 2,5%', updatedAt: '2999-01-01T00:00:00.000Z' };
-    server.events.push({ id: 'remote1', date: '2026-11-29', productId: p.id, type: 'bought', value: '3', createdAt: '', seq: '9' });
-
-    const r = await syncNow(settings);
-    expect(r.pulledEvents).toBe(1);
-    expect(r.pulledProducts).toBe(1);
-    const { products, events } = await loadAll();
-    expect(products[0].name).toBe('Молоко 2,5%');
-    expect(products[0].shelfLifeDays).toBe(7);
-    expect(products[0].archived).toBe(false);
-    expect(events.find((e) => e.id === 'remote1').value).toBe('3');
-
-    // Повторна синхронізація нічого не дублює
-    const again = await syncNow(settings);
-    expect(again.pulledEvents).toBe(0);
-    expect(server.events).toHaveLength(2);
-  });
-
-  it('відновлення на новому телефоні: усе з таблиці', async () => {
-    const server = fakeServer();
-    server.products.push({ id: 'p1', name: 'Кава', icon: 'coffee', packType: 'pack', packSize: '250', unit: 'g', daysPerPack: '14', perWeek: '', storage: 'cupboard', shelfLifeDays: '', archived: 'false', deleted: '', updatedAt: '2026-11-01T10:00:00.000Z' });
-    server.events.push({ id: 'e1', date: '2026-11-01', productId: 'p1', type: 'added', value: '', createdAt: '', seq: '1' });
-    globalThis.fetch = server.fetch;
+    // той самий телефон «підключається знову»: черга з усього локального
     await resetSyncState();
-    await syncNow(settings);
+    await enqueueAll();
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    expect(g.rows(id, 'events')).toHaveLength(before);
+    expect(g.rows(id, 'products')).toHaveLength(1);
+
+    // зовсім новий телефон
+    await _reset();
+    indexedDB.deleteDatabase('komora-v2');
+    await resetSyncState();
+    await syncNow({ sheetId: id }, 't1', g.fetch);
     const { products, events } = await loadAll();
-    expect(products[0]).toMatchObject({ name: 'Кава', packSize: 250, daysPerPack: 14, shelfLifeDays: null, perWeek: undefined });
-    expect(events[0]).toMatchObject({ type: 'added', value: null });
+    expect(products.map((x) => x.name)).toEqual(['Гречка']);
+    expect(events).toHaveLength(before);
+  });
+
+  it('правки в таблиці доходять, а новіші товари в таблиці не перезаписуються', async () => {
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    const p = await saveProduct({ name: 'Гречка', ...base });
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    const row = g.sheets[id].products[1];
+    row[PRODUCT_COLS.indexOf('name')] = 'Гречка ядриця';
+    row[PRODUCT_COLS.indexOf('updatedAt')] = '2999-01-01T00:00:00.000Z';
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    expect((await loadAll()).products[0].name).toBe('Гречка ядриця');
+
+    // стара локальна правка не перетирає новішу з таблиці
+    await enqueueAll();
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    expect(g.rows(id, 'products')[0].name).toBe('Гречка ядриця');
+    expect(p.id).toBeTruthy();
+  });
+
+  it('події з іншого телефону не губляться', async () => {
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    const p = await saveProduct({ name: 'Молоко', ...base });
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    // інша людина дописала подію
+    g.sheets[id].events.push(['x1', '2026-12-01', p.id, 'bought', 2, '2026-12-01T10:00:00.000Z', 1, 'wife@gmail.com']);
+    await addEvent(p.id, 'checked', 'week', '2026-12-01');
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    const { events } = await loadAll();
+    expect(events.find((e) => e.id === 'x1')).toMatchObject({ by: 'wife@gmail.com', value: '2' });
+    expect(g.rows(id, 'events').filter((e) => e.type === 'checked')).toHaveLength(1);
   });
 
   it('видалення доходить до таблиці', async () => {
-    const server = fakeServer();
-    globalThis.fetch = server.fetch;
-    const p = await saveProduct({ name: 'Сіль', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 180, storage: 'cupboard' });
-    await syncNow(settings);
-    await new Promise((r) => setTimeout(r, 5));
+    const g = fakeGoogle();
+    const id = await newSheet(g);
+    const p = await saveProduct({ name: 'Гречка', ...base });
+    await syncNow({ sheetId: id }, 't1', g.fetch);
     await deleteProduct(p.id);
-    await syncNow(settings);
-    expect(server.products[0].deleted).toBe('true');
-    expect((await loadAll()).products).toHaveLength(0);
+    await syncNow({ sheetId: id }, 't1', g.fetch);
+    expect(g.rows(id, 'products')[0].deleted).toBe(true);
   });
 
-  it('невірний ключ — зрозуміла помилка, черга лишається', async () => {
-    globalThis.fetch = fakeServer('other').fetch;
-    await saveProduct({ name: 'Хліб', packType: 'loaf', packSize: 1, unit: 'pcs', daysPerPack: 3, storage: 'cupboard' });
-    await expect(syncNow(settings)).rejects.toThrow('Невірний ключ');
-    await expect(ping(settings.syncUrl, 'bad')).rejects.toThrow('Невірний ключ');
+  it('таблицю видалили — зрозуміла помилка, черга не зникає', async () => {
+    const g = fakeGoogle();
+    await saveProduct({ name: 'Гречка', ...base });
+    await expect(syncNow({ sheetId: 'gone' }, 't1', g.fetch)).rejects.toMatchObject({ status: 404 });
     expect(await pendingCount()).toBe(2);
   });
 });

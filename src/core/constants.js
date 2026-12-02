@@ -14,7 +14,8 @@ export const UNITS = ['g', 'kg', 'ml', 'l', 'pcs'];
 export const STORAGES = ['cupboard', 'fridge', 'freezer'];
 export const EVENT_TYPES = ['added', 'bought', 'checked', 'ranOut', 'undone'];
 
-export const DEFAULT_SETTINGS = { shoppingDay: 7, bufferDays: 1, syncUrl: '', syncKey: '', lastBackupAt: null, welcomed: false };
+// google: { email, name, sheetId } — підключена таблиця в Google Drive, або null.
+export const DEFAULT_SETTINGS = { shoppingDay: 7, bufferDays: 1, google: null, lastBackupAt: null, welcomed: false };
 
 /** Навчання. */
 export const LEARN = {

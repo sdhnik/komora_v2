@@ -50,9 +50,13 @@ export async function loadAll() {
 }
 
 /** Записує подію і ставить її в чергу на синхронізацію. Повертає подію. */
+// Хто робить зміни на цьому телефоні (пошта Google): видно в спільній коморі.
+let author = '';
+export const setAuthor = (email) => { author = email || ''; };
+
 export async function addEvent(productId, type, value = null, date = todayISO()) {
   const db = await openKomora();
-  const event = { id: uid(), productId, date, type, value, createdAt: now(), seq: nextSeq() };
+  const event = { id: uid(), productId, date, type, value, createdAt: now(), seq: nextSeq(), by: author };
   const tx = db.transaction(['events', 'outbox'], 'readwrite');
   await Promise.all([
     tx.objectStore('events').put(event),
@@ -153,16 +157,16 @@ export async function pendingCount() {
   return db.count('outbox');
 }
 
-/** Резервна копія: усе, крім ключа синхронізації. */
+/** Резервна копія: усе, крім підключення до Google (воно належить телефону). */
 export async function exportBackup() {
   const { products, events, settings } = await loadAll();
-  const { syncKey, ...safe } = settings;
+  const { google, ...safe } = settings;
   return { app: 'komora', version: 1, exportedAt: now(), products, events, settings: safe };
 }
 
 export async function importBackup(data) {
   if (!data || data.app !== 'komora' || !Array.isArray(data.products) || !Array.isArray(data.events)) {
-    throw new Error('Це не резервна копія Komora');
+    throw new Error('Це не резервна копія Комори');
   }
   const db = await openKomora();
   const current = (await db.get('meta', 'settings')) || {};
@@ -174,7 +178,8 @@ export async function importBackup(data) {
   for (const p of data.products) await tx.objectStore('products').put(p);
   for (const e of data.events) await tx.objectStore('events').put(e);
   // підключення до таблиці лишається тим, що є на цьому телефоні
-  await tx.objectStore('meta').put({ ...DEFAULT_SETTINGS, ...data.settings, syncUrl: current.syncUrl || '', syncKey: current.syncKey || '' }, 'settings');
+  const { google: _g, syncUrl: _u, syncKey: _k, ...rest } = data.settings || {};
+  await tx.objectStore('meta').put({ ...DEFAULT_SETTINGS, ...rest, google: current.google ?? null }, 'settings');
   await tx.done;
 }
 

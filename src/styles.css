@@ -357,3 +357,10 @@ button:disabled { cursor: default; }
 .pack-btn.custom span { color: var(--accent-ink); font-weight: 600; }
 .pack-btn.custom svg { color: var(--accent-ink); }
 .pack-btn span { white-space: pre; }
+
+/* Вхід через Google */
+.g-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 50px; border-radius: 14px; border: 1px solid #DADCE0; background: #fff; color: #1F1F1F; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; }
+.g-btn:active { background: #F3F4F1; }
+.g-btn:disabled { opacity: .6; }
+.g-note { font-size: 13px; line-height: 1.4; color: var(--muted, #6E736F); margin: 0; }
+.kv a { color: var(--accent-ink, #E0532A); font-weight: 600; text-decoration: none; }

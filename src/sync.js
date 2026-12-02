@@ -1,12 +1,14 @@
-// Синхронізація з Google Sheets через Apps Script (apps-script/Code.gs).
-// Телефон — робоча копія. Спершу відправляємо чергу змін, потім забираємо нове з таблиці.
+// Синхронізація з таблицею «Комора» в Google Drive користувача.
+// Телефон — робоча копія. Спершу забираємо нове з таблиці, потім відправляємо чергу:
+// так події, які вже є в таблиці (відновлення на новому телефоні), не продублюються.
 
 import { readOutbox, clearOutbox, mergeRemote, getMeta, setMeta } from './db.js';
+import { sheetsApi } from './google/sheets.js';
 
 const NUM = (v) => (v === '' || v === null || v === undefined ? undefined : Number(String(v).replace(',', '.')));
 const BOOL = (v) => v === true || String(v).toLowerCase() === 'true';
 
-/** Рядок таблиці (усе текстом) → товар. */
+/** Рядок таблиці → товар. */
 export function parseProduct(r) {
   return {
     id: String(r.id),
@@ -32,84 +34,56 @@ export function parseEvent(r) {
     date: String(r.date),
     productId: String(r.productId),
     type: String(r.type),
-    value: r.value === '' || r.value === undefined ? null : String(r.value),
+    value: r.value === '' || r.value === undefined || r.value === null ? null : String(r.value),
     createdAt: String(r.createdAt || ''),
     seq: NUM(r.seq) ?? 0,
+    by: String(r.by || ''),
   };
-}
-
-class SyncError extends Error {}
-
-const MESSAGES = {
-  key: 'Невірний ключ',
-  setup: 'У таблиці не виконано setup',
-  json: 'Таблиця не зрозуміла запит',
-};
-
-async function request(url, options) {
-  let res;
-  try {
-    res = await fetch(url, { redirect: 'follow', ...options });
-  } catch {
-    throw new SyncError('Немає зв’язку з таблицею');
-  }
-  let body;
-  try {
-    body = await res.json();
-  } catch {
-    throw new SyncError('Таблиця відповіла не так, як очікувалось. Перевірте адресу і доступ «Усі»');
-  }
-  if (!body.ok) throw new SyncError(MESSAGES[body.error] ?? 'Помилка таблиці');
-  return body;
-}
-
-const withParams = (url, params) => `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(params)}`;
-
-export async function ping(url, key) {
-  await request(withParams(url, { action: 'ping', key }));
 }
 
 /**
  * Один цикл синхронізації. Повертає { pushed, pulledEvents, pulledProducts, eventsTotal }.
- * Кидає SyncError з повідомленням українською.
+ * Кидає SheetError (status 401 — треба увійти знову, 404 — таблицю видалено).
  */
-export async function syncNow({ syncUrl, syncKey }) {
-  if (!syncUrl || !syncKey) return null;
+export async function syncNow({ sheetId }, token, fetchFn) {
+  if (!sheetId) return null;
+  const api = sheetsApi(token, fetchFn);
+  const state = (await getMeta('syncState')) || { eventsCount: 0 };
 
-  // 1. Відправити чергу.
+  // 1. Забрати нове: усі товари (їх небагато) і події після вже прочитаних.
+  const remote = await api.read(sheetId, state.eventsCount);
+  const events = remote.events.filter((r) => r.id).map(parseEvent);
+  const products = remote.products.filter((r) => r.id).map(parseProduct);
+  const merged = await mergeRemote(events, products);
+  const eventsCount = state.eventsCount + remote.events.length;
+
+  // 2. Відправити чергу.
   const outbox = await readOutbox();
-  let pushed = 0;
   if (outbox.length) {
-    const events = outbox.filter((o) => o.kind === 'event').map((o) => o.data);
+    const known = new Set(events.map((e) => e.id));
+    const fresh = outbox.filter((o) => o.kind === 'event' && !known.has(o.data.id)).map((o) => o.data);
     const latest = new Map();
     for (const o of outbox) if (o.kind === 'product') latest.set(o.data.id, o.data);
-    await request(syncUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ key: syncKey, events, products: [...latest.values()] }),
-    });
+    const rows = new Map(remote.products.filter((r) => r.id).map((r) => [String(r.id), r]));
+    const update = [];
+    const add = [];
+    for (const p of latest.values()) {
+      const r = rows.get(p.id);
+      if (!r) add.push(p);
+      else if (!(String(r.updatedAt) > String(p.updatedAt ?? ''))) update.push({ row: r._row, product: p });
+    }
+    await api.writeProducts(sheetId, { update, add });
+    await api.appendEvents(sheetId, fresh);
     await clearOutbox(outbox.map((o) => o.seq));
-    pushed = outbox.length;
   }
 
-  // 2. Забрати нове.
-  const state = (await getMeta('syncState')) || { eventsCount: 0, productsSince: '' };
-  const res = await request(withParams(syncUrl, {
-    action: 'pull', key: syncKey, eventsFrom: state.eventsCount, productsSince: state.productsSince,
-  }));
-  const events = (res.events || []).filter((r) => r.id).map(parseEvent);
-  const products = (res.products || []).filter((r) => r.id).map(parseProduct);
-  const merged = await mergeRemote(events, products);
-
-  const since = products.reduce((m, p) => (p.updatedAt > m ? p.updatedAt : m), state.productsSince);
-  await setMeta('syncState', {
-    eventsCount: res.eventsTotal ?? state.eventsCount, productsSince: since, lastSync: new Date().toISOString(),
-  });
-
-  return { pushed, pulledEvents: merged.addedEvents, pulledProducts: merged.changedProducts, eventsTotal: res.eventsTotal };
+  // Свої щойно відправлені події прочитаємо наступного разу (дублікати відсіються за id):
+  // так не пропустимо події інших людей, дописані в той самий момент.
+  await setMeta('syncState', { eventsCount, lastSync: new Date().toISOString() });
+  return { pushed: outbox.length, pulledEvents: merged.addedEvents, pulledProducts: merged.changedProducts, eventsTotal: eventsCount };
 }
 
-/** Після підключення нової таблиці: забрати все з початку і відправити все своє. */
+/** Після підключення таблиці: забрати все з початку. */
 export async function resetSyncState() {
-  await setMeta('syncState', { eventsCount: 0, productsSince: '', lastSync: null });
+  await setMeta('syncState', { eventsCount: 0, lastSync: null });
 }

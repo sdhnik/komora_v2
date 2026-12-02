@@ -28,22 +28,22 @@ describe('сховище', () => {
     expect(w.items[0].state.stock).toBeNull();
   });
 
-  it('резервна копія без ключа, відновлення зберігає поточний ключ', async () => {
-    await saveSettings({ shoppingDay: 7, bufferDays: 2, syncUrl: 'https://x', syncKey: 'secret' });
+  it('резервна копія без підключення Google, відновлення його зберігає', async () => {
+    await saveSettings({ shoppingDay: 7, bufferDays: 2, google: { email: 'me@gmail.com', sheetId: 's1' } });
     await saveProduct({ name: 'Сіль', packType: 'pack', packSize: 1, unit: 'kg', daysPerPack: 180, storage: 'cupboard' });
     const backup = await exportBackup();
-    expect(backup.settings.syncKey).toBeUndefined();
+    expect(backup.settings.google).toBeUndefined();
     expect(backup.products).toHaveLength(1);
 
     await importBackup({ ...backup, products: [], events: [] });
     const after = await loadAll();
     expect(after.products).toHaveLength(0);
-    expect(after.settings.syncKey).toBe('secret');
+    expect(after.settings.google.sheetId).toBe('s1');
     expect(after.settings.bufferDays).toBe(2);
   });
 
   it('чужий файл не відновлюється', async () => {
-    await expect(importBackup({ foo: 1 })).rejects.toThrow('Komora');
+    await expect(importBackup({ foo: 1 })).rejects.toThrow('Комори');
   });
 });
 

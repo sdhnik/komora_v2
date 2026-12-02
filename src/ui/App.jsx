@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta } from '../db.js';
-import { syncNow, ping, resetSyncState } from '../sync.js';
+import { setAuthor, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta } from '../db.js';
+import { syncNow, resetSyncState } from '../sync.js';
+import { AuthNeeded, getToken, dropToken, restoreToken, loadGis, signOut, fetchProfile } from '../google/auth.js';
+import { sheetsApi } from '../google/sheets.js';
 import { buildWeek, replay, forecast, boughtValue } from '../core/model.js';
 import { todayISO, addDays } from '../core/dates.js';
 import { TabBar, Toast } from './components.jsx';
@@ -31,6 +33,7 @@ export function App() {
 
   const reload = async () => {
     const [d, n] = await Promise.all([loadAll(), pendingCount()]);
+    setAuthor(d.settings.google?.email);
     setData(d);
     setPending(n);
     setToday(todayISO());
@@ -38,27 +41,36 @@ export function App() {
 
   // Синхронізація: тиха у фоні; при ручному запуску — з повідомленням.
   const runSync = async (manual = false) => {
-    const st = settingsRef.current ?? (await loadAll()).settings;
-    if (!st?.syncUrl || syncing.current) return;
+    // Без await до getToken: вікно Google можна відкрити лише одразу після дотику.
+    const g = settingsRef.current?.google;
+    if (!g?.sheetId || syncing.current) return;
     syncing.current = true;
     setSync((x) => ({ ...x, status: 'syncing' }));
     try {
-      const r = await syncNow(st);
+      const token = await getToken({ interactive: manual, hint: g.email });
+      const r = await syncNow(g, token);
       const meta = await getMeta('syncState');
       setSync({ status: 'ok', error: null, lastSync: meta?.lastSync ?? null, eventsTotal: r?.eventsTotal ?? null });
       if (r && (r.pulledEvents || r.pulledProducts )) await reload();
       else setPending(await pendingCount());
       if (manual) showToast('Синхронізовано');
     } catch (err) {
-      setSync((x) => ({ ...x, status: 'error', error: err.message }));
-      if (manual) showToast(err.message);
+      if (err instanceof AuthNeeded || err.status === 401) {
+        if (err.status === 401) await dropToken();
+        setSync((x) => ({ ...x, status: 'auth', error: 'Натисніть, щоб увійти в Google' }));
+        if (manual && err.status === 401) showToast('Сесія Google закінчилась. Натисніть ще раз');
+      } else {
+        setSync((x) => ({ ...x, status: 'error', error: err.message }));
+        if (manual) showToast(err.message);
+      }
     } finally {
       syncing.current = false;
     }
   };
 
   useEffect(() => {
-    Promise.resolve()
+    loadGis().catch(() => {});
+    restoreToken()
       .catch(() => {}).then(() => reload()).then(() => runSync());
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsCount })));
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });
@@ -76,10 +88,10 @@ export function App() {
 
   // Є нові зміни — відправляємо за кілька секунд (кілька дотиків поспіль підуть разом).
   useEffect(() => {
-    if (!pending || !data?.settings.syncUrl) return;
+    if (!pending || !data?.settings.google?.sheetId) return;
     const t = setTimeout(() => runSync(), 2500);
     return () => clearTimeout(t);
-  }, [pending, data?.settings.syncUrl]);
+  }, [pending, data?.settings.google?.sheetId]);
 
   const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today), [data, today]);
 
@@ -154,22 +166,33 @@ export function App() {
     },
     later: (what) => showToast(what),
     syncNow: () => runSync(true),
-    connect: async (url, key, { restore = false } = {}) => {
-      url = url.trim(); key = key.trim();
-      await ping(url, key);
+    // Вхід через Google: знайти свою таблицю «Комора» в Drive або створити нову.
+    // getToken — першим, без await перед ним (вікно Google відкривається лише після дотику).
+    connectGoogle: async ({ restore = false } = {}) => {
+      const token = await getToken({ interactive: true });
+      const profile = await fetchProfile(token);
+      const api = sheetsApi(token);
+      let sheetId = await api.find();
+      const found = Boolean(sheetId);
+      if (!sheetId) sheetId = await api.create();
       const current = (await loadAll()).settings;
-      await saveSettings({ ...current, syncUrl: url, syncKey: key, ...(restore ? { welcomed: true } : {}) });
+      const google = { ...profile, sheetId };
+      await saveSettings({ ...current, google, ...(restore ? { welcomed: true } : {}) });
+      setAuthor(profile.email);
       await resetSyncState();
-      if (!restore) await enqueueAll();
+      await enqueueAll(); // своє локальне — в таблицю (події, що вже там є, не продублюються)
+      settingsRef.current = { ...current, google };
       await reload();
-      settingsRef.current = { ...current, syncUrl: url, syncKey: key };
-      await runSync(true);
+      await runSync();
+      showToast(found ? 'Знайдено вашу таблицю «Комора»' : 'Таблицю «Комора» створено у вашому Google Drive');
     },
     disconnect: async () => {
-      await saveSettings({ ...data.settings, syncUrl: '', syncKey: '' });
+      await signOut();
+      await saveSettings({ ...data.settings, google: null });
+      setAuthor('');
       setSync({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
       await reload();
-      showToast('Таблицю відключено');
+      showToast('Ви вийшли. Дані на телефоні залишились');
     },
     saveSettings: async (patch) => {
       await saveSettings({ ...data.settings, ...patch });
@@ -207,7 +230,7 @@ export function App() {
       await importBackup(backup);
       const restored = (await loadAll()).settings;
       await saveSettings({ ...restored, welcomed: true });
-      if (restored.syncUrl) await enqueueAll(); // відновлене має дійти й до таблиці
+      if (restored.google) await enqueueAll(); // відновлене має дійти й до таблиці
       await reload();
       showToast('Дані відновлено');
       runSync();
