@@ -1,6 +1,6 @@
 import { parseBought } from '../core/model.js';
 import { useRef, useState } from 'preact/hooks';
-import { Head, Ico, Tile } from './components.jsx';
+import { Head, Hint, Ico, Tile } from './components.jsx';
 import { iconUrl } from '../core/icons.js';
 import { CHECK_OPTIONS, dayMonth, boughtLabel } from './format.js';
 
@@ -16,7 +16,7 @@ function lastBought(x) {
   return b ? `Купили ${dayMonth(b.date)} · ${boughtLabel(x.product, parseBought(b.value, x.product).packs, parseBought(b.value, x.product).size)}` : 'Ще не купували';
 }
 
-export function CheckScreen({ week, act, back }) {
+export function CheckScreen({ week, data, act, back }) {
   // Черга фіксується на вході: відповіді змінюють прогноз, але не порядок питань.
   const [queue] = useState(() => week.check.map((x) => ({ ...x })));
   const [idx, setIdx] = useState(0);
@@ -58,6 +58,11 @@ export function CheckScreen({ week, act, back }) {
       />
 
       {n === 0 && <div class="card empty">Перевіряти нічого не треба.</div>}
+      {n > 0 && (
+        <Hint id="check" data={data} act={act}>
+          Відповідайте <b>приблизно</b>, точність не потрібна: Комора уточнить сама після наступних покупок.
+        </Hint>
+      )}
 
       {n > 0 && (
         <>

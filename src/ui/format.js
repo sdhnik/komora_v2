@@ -95,7 +95,7 @@ export const shortDay = (iso) => { const p = parts(iso); return `${p.day} ${MONT
 export const CHECK_OPTIONS = [
   { id: 'none', label: 'Вже нема', hint: 'додам у список' },
   { id: 'week', label: 'До тижня', hint: 'додам у список' },
-  { id: 'twoWeeks', label: '1–2 тижні', hint: 'наступної неділі' },
+  { id: 'twoWeeks', label: '1–2 тижні', hint: 'купимо наступного разу' },
   { id: 'more', label: 'Більше двох тижнів', hint: 'поки не потрібно' },
 ];
 export const CHECK_LABEL = { none: '«Вже нема»', week: '«До тижня»', twoWeeks: '«1–2 тижні»', more: '«Більше двох тижнів»', unknown: '«Не знаю»' };

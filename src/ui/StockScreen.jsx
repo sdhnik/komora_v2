@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Head, Ico, SyncButton, Tile } from './components.jsx';
+import { Head, Ico, SyncButton, Tile, Hint } from './components.jsx';
 import { daysLabel, isUrgent, plural, dayMonth } from './format.js';
 
 const GROUPS = [
@@ -62,6 +62,16 @@ export function StockScreen({ week, data, pending, sync, act, open }) {
         </button>
       </div>
 
+      {!query && (
+        <Hint id="stock" data={data} act={act}>
+          Тут усі ваші товари. Торкніться товару, щоб побачити історію або змінити упаковку. Товари, які більше не купуєте, переносьте в <b>архів</b>.
+        </Hint>
+      )}
+      {!query && learning > 0 && (data.settings.hintsSeen || []).includes('stock') && (
+        <Hint id="learning" data={data} act={act}>
+          <b>«Вчиться»</b> означає, що Комора ще вивчає, як швидко закінчується товар. Після двох закупівель прогноз стане точним.
+        </Hint>
+      )}
       {!query && learning > 0 && (
         <div class="card learn">
           <div class="progress-top">

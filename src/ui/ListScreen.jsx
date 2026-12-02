@@ -1,6 +1,6 @@
 import { parseBought } from '../core/model.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Head, Ico, SyncButton, Tile, Stepper } from './components.jsx';
+import { Head, Ico, SyncButton, Tile, Stepper, Hint } from './components.jsx';
 import { addDays } from '../core/dates.js';
 import { packLabel, daysLabel, isUrgent, boughtLabel, longDate, shortDate, plural, sizeEditable } from './format.js';
 import { SizeSheet } from './SizeSheet.jsx';
@@ -106,6 +106,12 @@ export function ListScreen({ week, data, pending, sync, session, act, open }) {
         right={<button class="round" aria-label="Налаштування" onClick={() => open('settings')}><Ico name="gear" /></button>}
       />
 
+      {list.length > 0 && (
+        <Hint id="list" data={data} act={act}>
+          У магазині <b>торкніться картки</b>, коли поклали товар у кошик: він зникне зі списку. Довге натискання відкриває товар.
+        </Hint>
+      )}
+
       {week.check.length > 0 && (
         <div class="card banner">
           <div class="banner-ico"><Ico name="cabinet" color="#FF6A3D" width={2} /></div>
@@ -153,7 +159,7 @@ export function ListScreen({ week, data, pending, sync, session, act, open }) {
         </div>
       )}
       {!empty && list.length === 0 && (
-        <div class="card empty">{session.length ? 'Усе куплено. До наступної неділі!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
+        <div class="card empty">{session.length ? 'Усе куплено. До наступного походу!' : week.check.length ? 'Спершу пройдіть Перевірку: після неї тут з’явиться список.' : 'Цього тижня купувати нічого не треба.'}</div>
       )}
 
       {session.length > 0 && (

@@ -111,3 +111,15 @@ export function GoogleButton({ label = 'Увійти з Google', busy, onClick }
     </button>
   );
 }
+
+/** Підказка, що показується один раз: після «Зрозуміло» більше не з'являється. */
+export function Hint({ id, data, act, children }) {
+  const seen = data.settings.hintsSeen || [];
+  if (seen.includes(id)) return null;
+  return (
+    <div class="hint" role="note">
+      <p>{children}</p>
+      <button onClick={() => act.saveSettings({ hintsSeen: [...seen, id] })}>Зрозуміло</button>
+    </div>
+  );
+}

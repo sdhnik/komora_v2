@@ -364,3 +364,29 @@ button:disabled { cursor: default; }
 .g-btn:disabled { opacity: .6; }
 .g-note { font-size: 13px; line-height: 1.4; color: var(--muted, #6E736F); margin: 0; }
 .kv a { color: var(--accent-ink, #E0532A); font-weight: 600; text-decoration: none; }
+
+/* Перший запуск */
+.onb { padding-top: calc(14px + var(--safe-t)); gap: 10px; }
+.onb-dots { display: flex; gap: 6px; justify-content: center; padding: 4px 0 8px; }
+.onb-dots i { width: 22px; height: 5px; border-radius: 3px; background: rgba(20, 30, 25, .12); }
+.onb-dots i.on { background: var(--accent); }
+.onb-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; padding: 0 4px; margin: 0; }
+.onb-sub { font-size: 15px; color: #4C524E; padding: 0 4px; margin: 0 0 6px; line-height: 1.4; }
+.onb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 12px; padding-bottom: calc(6px + var(--safe-b, 0px)); }
+.onb-starter { height: 100dvh; overflow: hidden; }
+.onb-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -16px; padding: 4px 16px 8px; }
+.starter-h { font-size: 14px; font-weight: 700; color: #4C524E; margin: 14px 4px 8px; }
+.starter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.starter-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 9px; border: 2px solid transparent; border-radius: 18px; background: #fff; font-family: inherit; cursor: pointer; }
+.starter-tile.on { border-color: var(--accent); background: #FFF6F2; }
+.starter-ico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; }
+.starter-ico img { width: 38px; height: 38px; }
+.starter-name { font-size: 12.5px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--ink); overflow-wrap: anywhere; }
+.starter-check { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+.starter-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 48px; padding: 0 14px; margin-top: 8px; border: 1.5px dashed #F2B8A3; border-radius: 14px; background: #FFF6F2; color: #E0532A; font: 600 15px/1 inherit; font-family: inherit; }
+
+/* Підказки (по одній, один раз) */
+.hint { display: flex; gap: 10px; align-items: flex-start; padding: 12px 12px 12px 14px; border-radius: 18px; background: #1E2420; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 10px 24px rgba(20, 30, 25, .18); }
+.hint p { margin: 0; flex: 1; }
+.hint b { color: #FFB59C; }
+.hint button { flex: none; border: 0; background: rgba(255, 255, 255, .14); color: #fff; height: 30px; padding: 0 12px; border-radius: 10px; font: 600 13px/1 inherit; font-family: inherit; }

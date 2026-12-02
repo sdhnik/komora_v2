@@ -13,7 +13,7 @@ import { ProductScreen } from './ProductScreen.jsx';
 import { SettingsScreen } from './SettingsScreen.jsx';
 import { AddScreen } from './AddScreen.jsx';
 import { EditScreen } from './EditScreen.jsx';
-import { WelcomeScreen } from './WelcomeScreen.jsx';
+import { Onboarding } from './Onboarding.jsx';
 
 // Маршрут: вкладка (list | stock) + необов'язковий екран поверх неї.
 // Екрани поверх кладуться в history, тож системна кнопка «назад» на Android працює.
@@ -184,7 +184,16 @@ export function App() {
       settingsRef.current = { ...current, google };
       await reload();
       await runSync();
+      const products = (await loadAll()).products.length;
       showToast(found ? 'Знайдено вашу таблицю «Комора»' : 'Таблицю «Комора» створено у вашому Google Drive');
+      return { found, products };
+    },
+    // Кінець першого запуску: додати вибрані товари і одразу спитати, скільки їх удома.
+    finishOnboarding: async (list) => {
+      for (const fields of list) await saveProduct(fields);
+      await saveSettings({ ...(await loadAll()).settings, welcomed: true });
+      await reload();
+      navigate(list.length ? { tab: 'list', screen: 'check' } : { tab: 'list' });
     },
     disconnect: async () => {
       await signOut();
@@ -255,10 +264,10 @@ export function App() {
 
   const common = { week, data, today, pending, sync, act, open, back };
   let screen;
-  if (!data.settings.welcomed && data.products.length === 0 && route.screen !== 'add') {
+  if (!data.settings.welcomed) {
     return (
       <>
-        <WelcomeScreen act={act} />
+        <Onboarding data={data} act={act} />
         <Toast toast={toast} low />
       </>
     );
