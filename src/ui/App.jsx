@@ -108,6 +108,10 @@ export function App() {
     return out;
   }, [week, today]);
 
+  // Налаштування завжди беремо з бази, а не з поточного рендера: дія могла початися
+  // до того, як інша дія (наприклад, вхід у Google) їх змінила.
+  const patchSettings = async (patch) => saveSettings({ ...(await loadAll()).settings, ...patch });
+
   const navigate = (next) => {
     history.pushState({ route: next }, '');
     setRoute(next);
@@ -197,14 +201,14 @@ export function App() {
     },
     disconnect: async () => {
       await signOut();
-      await saveSettings({ ...data.settings, google: null });
+      await patchSettings({ google: null });
       setAuthor('');
       setSync({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
       await reload();
       showToast('Ви вийшли. Дані на телефоні залишились');
     },
     saveSettings: async (patch) => {
-      await saveSettings({ ...data.settings, ...patch });
+      await patchSettings(patch);
       await reload();
     },
     backup: async () => {
@@ -217,7 +221,7 @@ export function App() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      await saveSettings({ ...data.settings, lastBackupAt: new Date().toISOString() });
+      await patchSettings({ lastBackupAt: new Date().toISOString() });
       await reload();
       showToast('Копію збережено');
     },
@@ -231,7 +235,7 @@ export function App() {
       showToast('Збережено');
     },
     startFresh: async () => {
-      await saveSettings({ ...data.settings, welcomed: true });
+      await patchSettings({ welcomed: true });
       await reload();
       navigate({ tab: 'list', screen: 'add' });
     },
@@ -245,7 +249,8 @@ export function App() {
       runSync();
     },
     wipe: async () => {
-      await importBackup({ app: 'komora', products: [], events: [], settings: { ...data.settings, welcomed: false } });
+      await importBackup({ app: 'komora', products: [], events: [], settings: { ...(await loadAll()).settings, welcomed: false } });
+      history.replaceState({ route: { tab: 'list' } }, '');
       setRoute({ tab: 'list' });
       await reload();
     },
