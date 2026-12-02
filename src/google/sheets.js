@@ -99,7 +99,7 @@ export function sheetsApi(token, fetchFn = fetch) {
     async invite(id, email) {
       const qs = new URLSearchParams({
         sendNotificationEmail: 'true',
-        emailMessage: 'Запрошую до спільної Комори. Встановіть https://sdhnik.github.io/komora_v2/ , увійдіть через Google і виберіть «Мене запросили до спільної комори».',
+        emailMessage: 'Запрошую до спільної Комори. 1) Відкрийте таблицю за кнопкою в цьому листі (достатньо один раз, щоб Google її показав). 2) Відкрийте https://sdhnik.github.io/komora_v2/ , увійдіть через Google і виберіть «Мене запросили до спільної комори».',
       });
       try {
         await call(`${DRIVE}/${id}/permissions?${qs}`, { method: 'POST', body: { type: 'user', role: 'writer', emailAddress: email } });

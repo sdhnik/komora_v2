@@ -43,7 +43,7 @@ export async function pickSharedSheet(token) {
       .setDeveloperKey(GOOGLE.apiKey)
       .setAppId(GOOGLE.appId)
       .setLocale('uk')
-      .setTitle('Виберіть спільну таблицю «Комора»')
+      .setTitle('Таблиця «Комора». Немає в списку? Спершу відкрийте її з листа Google')
       .setCallback((data) => {
         if (data.action === picker.Action.PICKED) {
           const doc = data.docs?.[0];

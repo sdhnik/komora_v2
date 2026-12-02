@@ -53,7 +53,7 @@ export function SharedCard({ data, members, act }) {
         <input type="email" inputmode="email" autocomplete="email" placeholder="Пошта Google людини" value={email} onInput={(e) => setEmail(e.currentTarget.value)} />
         <button class="btn" disabled={!EMAIL.test(email.trim()) || !!busy} onClick={() => run('invite', () => act.invite(email).then(() => setEmail('')))}>{busy === 'invite' ? '…' : 'Запросити'}</button>
       </div>
-      <p class="g-note">Людина отримає лист від Google. Їй треба відкрити Комору, увійти через Google і вибрати «Мене запросили до спільної комори».</p>
+      <p class="g-note">Людина отримає лист від Google. Їй треба: 1) один раз відкрити таблицю з листа, інакше Google її не покаже; 2) відкрити Комору, увійти через Google і вибрати «Мене запросили до спільної комори».</p>
 
       {error && <p class="note" style={{ color: '#D2401F', padding: 0 }}>{error}</p>}
 

@@ -95,6 +95,7 @@ export function Onboarding({ data, act }) {
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '16px' }}>
           <GoogleButton busy={busy} onClick={signIn} />
           <button class="btn-ghost" style={{ height: '44px', color: '#3C423E' }} disabled={busy} onClick={join}>Мене запросили до спільної комори</button>
+          <p class="g-note" style={{ textAlign: 'center', marginTop: '-6px' }}>Спершу відкрийте таблицю з листа-запрошення від Google</p>
           <p class="g-note" style={{ textAlign: 'center' }}>Дані зберігатимуться у вашому Google Drive, у таблиці «Комора». Інших ваших файлів програма не бачить. <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener">Докладніше</a></p>
           {error && <p class="note" style={{ color: '#D2401F', padding: 0, textAlign: 'center' }}>{error}</p>}
         </div>
