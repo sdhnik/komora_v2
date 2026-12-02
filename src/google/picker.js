@@ -27,11 +27,15 @@ export async function pickSharedSheet(token) {
   await loadPicker();
   const { picker } = window.google;
   return new Promise((resolve) => {
+    // Без пошукового запиту: пошук у вікні Google іноді ховає файли, якими поділились.
     const shared = new picker.DocsView(picker.ViewId.SPREADSHEETS)
       .setOwnedByMe(false)
       .setMode(picker.DocsViewMode.LIST)
-      .setQuery('Комора');
-    const mine = new picker.DocsView(picker.ViewId.SPREADSHEETS).setMode(picker.DocsViewMode.LIST).setQuery('Комора');
+      .setLabel('Поділились зі мною');
+    const mine = new picker.DocsView(picker.ViewId.SPREADSHEETS)
+      .setOwnedByMe(true)
+      .setMode(picker.DocsViewMode.LIST)
+      .setLabel('Мої');
     new picker.PickerBuilder()
       .addView(shared)
       .addView(mine)
