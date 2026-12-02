@@ -405,3 +405,6 @@ button:disabled { cursor: default; }
 .invite .btn { height: 46px; padding: 0 16px; }
 .invite .btn:disabled { opacity: .45; }
 .who { color: #E0532A; font-weight: 600; }
+.join-confirm { padding: 12px; border-radius: 16px; background: #FFF6F2; }
+.join-confirm p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.join-confirm .btn-soft, .join-confirm .btn-dark { height: 46px; border-radius: 14px; }

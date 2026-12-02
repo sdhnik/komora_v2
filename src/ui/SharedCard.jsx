@@ -57,26 +57,26 @@ export function SharedCard({ data, members, act }) {
 
       {error && <p class="note" style={{ color: '#D2401F', padding: 0 }}>{error}</p>}
 
-      <div class="set-list" style={{ margin: '4px -4px 0' }}>
-        {!sureJoin ? (
+      {sureJoin ? (
+        <div class="confirm join-confirm">
+          <p>Товари на цьому телефоні буде замінено спільними. Ваша таблиця «Комора» залишиться в Google Drive.</p>
+          <div class="two">
+            <button class="btn-soft" onClick={() => setSureJoin(false)}>Скасувати</button>
+            <button class="btn-dark" disabled={!!busy} onClick={() => run('join', act.joinShared).then(() => setSureJoin(false))}>{busy === 'join' ? 'Зачекайте…' : 'Вибрати таблицю'}</button>
+          </div>
+        </div>
+      ) : (
+        <div class="set-list" style={{ margin: '4px -4px 0' }}>
           <button onClick={() => (data.products.length ? setSureJoin(true) : run('join', act.joinShared))} disabled={!!busy}>
             <span><b>Приєднатися до іншої спільної комори</b><small>Якщо вас запросили</small></span>
           </button>
-        ) : (
-          <div class="confirm" style={{ padding: '8px 4px' }}>
-            <p>Товари на цьому телефоні буде замінено спільними. Ваша таблиця «Комора» залишиться в Google Drive.</p>
-            <div class="two">
-              <button class="btn-soft" onClick={() => setSureJoin(false)}>Скасувати</button>
-              <button class="btn-dark" disabled={!!busy} onClick={() => run('join', act.joinShared).then(() => setSureJoin(false))}>Вибрати таблицю</button>
-            </div>
-          </div>
-        )}
-        {!iOwn && (
-          <button class="danger" disabled={!!busy} onClick={() => (sureLeave ? run('leave', act.leaveShared) : setSureLeave(true))}>
-            <span><b>{sureLeave ? 'Точно вийти?' : 'Вийти зі спільної комори'}</b><small>{sureLeave ? 'Натисніть ще раз' : 'Дані на телефоні залишаться'}</small></span>
-          </button>
-        )}
-      </div>
+          {!iOwn && (
+            <button class="danger" disabled={!!busy} onClick={() => (sureLeave ? run('leave', act.leaveShared) : setSureLeave(true))}>
+              <span><b>{sureLeave ? 'Точно вийти?' : 'Вийти зі спільної комори'}</b><small>{sureLeave ? 'Натисніть ще раз' : 'Дані на телефоні залишаться'}</small></span>
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
