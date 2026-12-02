@@ -390,3 +390,18 @@ button:disabled { cursor: default; }
 .hint p { margin: 0; flex: 1; }
 .hint b { color: #FFB59C; }
 .hint button { flex: none; border: 0; background: rgba(255, 255, 255, .14); color: #fff; height: 30px; padding: 0 12px; border-radius: 10px; font: 600 13px/1 inherit; font-family: inherit; }
+
+/* Спільна комора */
+.members { display: flex; flex-direction: column; gap: 2px; }
+.member { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #F0F1EE; }
+.member:first-child { border-top: 0; }
+.member div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.member b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member small { font-size: 12.5px; color: var(--muted, #6E736F); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { width: 36px; height: 36px; border-radius: 50%; background: #FFE8DF; color: #E0532A; font-weight: 700; display: grid; place-items: center; flex: none; }
+.member-x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: #F3F4F1; font-size: 20px; line-height: 1; color: #6E736F; }
+.invite { display: flex; gap: 8px; }
+.invite input { flex: 1; min-width: 0; height: 46px; border-radius: 14px; border: 1px solid #E3E5E1; padding: 0 14px; font: 15px inherit; font-family: inherit; background: #fff; }
+.invite .btn { height: 46px; padding: 0 16px; }
+.invite .btn:disabled { opacity: .45; }
+.who { color: #E0532A; font-weight: 600; }

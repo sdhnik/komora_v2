@@ -52,6 +52,12 @@ export function Onboarding({ data, act }) {
       .finally(() => setBusy(false));
   };
 
+  const join = () => {
+    setError('');
+    setBusy(true);
+    act.joinShared().catch((err) => setError(err.message)).finally(() => setBusy(false));
+  };
+
   const toggle = (name) => setPicked(picked.includes(name) ? picked.filter((x) => x !== name) : [...picked, name]);
   const query = q.trim().toLowerCase();
   const groups = useMemo(() => STARTER.map(([title, names]) => [title, names.filter((n) => !query || n.toLowerCase().includes(query))]).filter(([, n]) => n.length), [query]);
@@ -88,6 +94,7 @@ export function Onboarding({ data, act }) {
         </div>
         <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', paddingTop: '16px' }}>
           <GoogleButton busy={busy} onClick={signIn} />
+          <button class="btn-ghost" style={{ height: '44px', color: '#3C423E' }} disabled={busy} onClick={join}>Мене запросили до спільної комори</button>
           <p class="g-note" style={{ textAlign: 'center' }}>Дані зберігатимуться у вашому Google Drive, у таблиці «Комора». Інших ваших файлів програма не бачить. <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener">Докладніше</a></p>
           {error && <p class="note" style={{ color: '#D2401F', padding: 0, textAlign: 'center' }}>{error}</p>}
         </div>

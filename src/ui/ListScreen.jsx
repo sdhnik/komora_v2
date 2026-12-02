@@ -72,7 +72,14 @@ function ItemCard({ x, packs, size, setPacks, onBuy, onOpen, onSize, entering })
   );
 }
 
-export function ListScreen({ week, data, pending, sync, session, act, open }) {
+export function ListScreen({ week, data, pending, sync, session, members = [], act, open }) {
+  // Хто купив (лише якщо не я): ім'я з учасників спільної комори або початок пошти.
+  const me = (data.settings.google?.email || '').toLowerCase();
+  const who = (by) => {
+    if (!by || by.toLowerCase() === me) return '';
+    const m = members.find((x) => x.email.toLowerCase() === by.toLowerCase());
+    return (m?.name || by.split('@')[0]).split(' ')[0];
+  };
   const [packsFor, setPacksFor] = useState({});
   const [sizeFor, setSizeFor] = useState({});
   const [sizing, setSizing] = useState(null);
@@ -170,7 +177,7 @@ export function ListScreen({ week, data, pending, sync, session, act, open }) {
           {showBought && session.map((x) => (
             <div class="mini" key={x.product.id}>
               <Tile icon={x.product.icon} />
-              <div class="mini-text"><b class="strike">{x.product.name}</b><small>{boughtLabel(x.product, parseBought(x.event.value, x.product).packs, parseBought(x.event.value, x.product).size)}</small></div>
+              <div class="mini-text"><b class="strike">{x.product.name}</b><small>{boughtLabel(x.product, parseBought(x.event.value, x.product).packs, parseBought(x.event.value, x.product).size)}{who(x.event.by) && <span class="who"> · {who(x.event.by)}</span>}</small></div>
               <button class="link-btn" onClick={() => act.undo(x.event)}>Повернути</button>
             </div>
           ))}

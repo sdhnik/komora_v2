@@ -76,6 +76,44 @@ export function sheetsApi(token, fetchFn = fetch) {
       });
     },
 
+    /** Перевірити, що це таблиця Комори (є аркуші products і events з потрібними заголовками). */
+    async checkKomora(id) {
+      let r;
+      try {
+        r = await call(`${SHEETS}/${id}/values:batchGet?ranges=${encodeURIComponent('products!A1:B1')}&ranges=${encodeURIComponent('events!A1:B1')}`);
+      } catch (err) {
+        if (err.status === 400) throw new SheetError('Це не таблиця Комори', 400);
+        throw err;
+      }
+      const [p, e] = r.valueRanges;
+      if (p.values?.[0]?.[0] !== 'id' || e.values?.[0]?.[0] !== 'id') throw new SheetError('Це не таблиця Комори');
+    },
+
+    /** Учасники: [{ id, email, name, role }] (role: owner | writer | …). */
+    async members(id) {
+      const r = await call(`${DRIVE}/${id}/permissions?${new URLSearchParams({ fields: 'permissions(id,emailAddress,displayName,role,type)' })}`);
+      return (r.permissions || []).filter((x) => x.type === 'user').map((x) => ({ id: x.id, email: x.emailAddress || '', name: x.displayName || '', role: x.role }));
+    },
+
+    /** Запросити людину: доступ на редагування і лист від Google. */
+    async invite(id, email) {
+      const qs = new URLSearchParams({
+        sendNotificationEmail: 'true',
+        emailMessage: 'Запрошую до спільної Комори. Встановіть https://sdhnik.github.io/komora_v2/ , увійдіть через Google і виберіть «Мене запросили до спільної комори».',
+      });
+      try {
+        await call(`${DRIVE}/${id}/permissions?${qs}`, { method: 'POST', body: { type: 'user', role: 'writer', emailAddress: email } });
+      } catch (err) {
+        if (err.status === 400) throw new SheetError('Google не прийняв цю адресу. Перевірте пошту', 400);
+        throw err;
+      }
+    },
+
+    /** Забрати доступ (власник — у будь-кого, учасник — у себе). */
+    async removeMember(id, permissionId) {
+      await call(`${DRIVE}/${id}/permissions/${permissionId}`, { method: 'DELETE' });
+    },
+
     /** Оновити товари: update — [{ row, product }], add — [product]. */
     async writeProducts(id, { update = [], add = [] }) {
       if (update.length) {

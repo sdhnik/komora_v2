@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks';
 import { Head, Ico, Stepper, GoogleButton } from './components.jsx';
 import { dayMonth, plural } from './format.js';
 import { todayISO } from '../core/dates.js';
+import { SharedCard } from './SharedCard.jsx';
 
 const when = (iso) => {
   if (!iso) return 'ще не було';
@@ -13,7 +14,7 @@ const when = (iso) => {
 
 const DAYS = [[1, 'Пн', 'Понеділок'], [2, 'Вт', 'Вівторок'], [3, 'Ср', 'Середа'], [4, 'Чт', 'Четвер'], [5, 'Пт', 'Пʼятниця'], [6, 'Сб', 'Субота'], [7, 'Нд', 'Неділя']];
 
-export function SettingsScreen({ data, pending, sync, act, back }) {
+export function SettingsScreen({ data, pending, sync, members, act, back }) {
   const s = data.settings;
   const [sureRestore, setSureRestore] = useState(null);
   const [sureWipe, setSureWipe] = useState(false);
@@ -108,6 +109,13 @@ export function SettingsScreen({ data, pending, sync, act, back }) {
             <button class="btn-soft" style={{ height: '48px', borderRadius: '14px', boxShadow: 'none', background: '#F3F4F1' }} onClick={act.disconnect}>Вийти</button>
           </div>
         </div>
+      )}
+
+      {g && (
+        <>
+          <h2 class="set-title">Спільна комора</h2>
+          <SharedCard data={data} members={members} act={act} />
+        </>
       )}
 
       <h2 class="set-title">Резервна копія</h2>

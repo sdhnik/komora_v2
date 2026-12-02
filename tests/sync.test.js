@@ -20,6 +20,15 @@ function fakeGoogle({ token = 't1' } = {}) {
     if (u.hostname === 'www.googleapis.com' && u.pathname === '/drive/v3/files') {
       return json({ files: g.files.filter((f) => f.appProperties?.komora === 'v2').map(({ id }) => ({ id, name: 'Комора' })) });
     }
+    const perm = u.pathname.match(/^\/drive\/v3\/files\/([^/]+)\/permissions(?:\/([^/]+))?$/);
+    if (perm) {
+      const f = g.files.find((x) => x.id === perm[1]);
+      if (!f) return json({}, 404);
+      f.perms ??= [{ id: 'p0', type: 'user', role: 'owner', emailAddress: 'me@gmail.com', displayName: 'Я' }];
+      if (opts.method === 'POST') { f.perms.push({ id: `p${f.perms.length}`, type: 'user', role: body.role, emailAddress: body.emailAddress }); g.mail = u.searchParams.get('sendNotificationEmail'); return json({}); }
+      if (opts.method === 'DELETE') { f.perms = f.perms.filter((x) => x.id !== perm[2]); return { ok: true, status: 204 }; }
+      return json({ permissions: f.perms });
+    }
     if (u.pathname.startsWith('/drive/v3/files/')) {
       const f = g.files.find((x) => x.id === u.pathname.split('/').pop());
       if (!f) return json({}, 404);
@@ -179,5 +188,23 @@ describe('синхронізація', () => {
     await saveProduct({ name: 'Гречка', ...base });
     await expect(syncNow({ sheetId: 'gone' }, 't1', g.fetch)).rejects.toMatchObject({ status: 404 });
     expect(await pendingCount()).toBe(2);
+  });
+});
+
+describe('спільна комора', () => {
+  it('запрошення, список учасників, забрати доступ; перевірка, що таблиця — Комори', async () => {
+    const g = fakeGoogle();
+    const api = sheetsApi('t1', g.fetch);
+    const id = await api.create();
+    await api.checkKomora(id);
+    await api.invite(id, 'wife@gmail.com');
+    expect(g.mail).toBe('true');
+    const list = await api.members(id);
+    expect(list.map((m) => [m.email, m.role])).toEqual([['me@gmail.com', 'owner'], ['wife@gmail.com', 'writer']]);
+    await api.removeMember(id, list[1].id);
+    expect(await api.members(id)).toHaveLength(1);
+
+    g.sheets.other = { products: [['a', 'b']], events: [['x']] };
+    await expect(api.checkKomora('other')).rejects.toThrow('не таблиця Комори');
   });
 });

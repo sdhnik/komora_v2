@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { setAuthor, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta } from '../db.js';
+import { setMeta, setAuthor, loadAll, addEvent, undoEvent, saveProduct, deleteProduct, pendingCount, importBackup, exportBackup, saveSettings, enqueueAll, getMeta } from '../db.js';
 import { syncNow, resetSyncState } from '../sync.js';
 import { AuthNeeded, getToken, dropToken, restoreToken, loadGis, signOut, fetchProfile } from '../google/auth.js';
 import { sheetsApi } from '../google/sheets.js';
+import { pickSharedSheet } from '../google/picker.js';
 import { buildWeek, replay, forecast, boughtValue } from '../core/model.js';
 import { todayISO, addDays } from '../core/dates.js';
 import { TabBar, Toast } from './components.jsx';
@@ -26,6 +27,7 @@ export function App() {
   const [toast, setToast] = useState(null);
   const [today, setToday] = useState(todayISO());
   const timer = useRef(null);
+  const [members, setMembers] = useState([]);
   const [sync, setSync] = useState({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
   const syncing = useRef(false);
   const settingsRef = useRef(null);
@@ -72,6 +74,7 @@ export function App() {
     loadGis().catch(() => {});
     restoreToken()
       .catch(() => {}).then(() => reload()).then(() => runSync());
+    getMeta('members').then((m) => m && setMembers(m));
     getMeta('syncState').then((m) => m?.lastSync && setSync((x) => ({ ...x, lastSync: m.lastSync, eventsTotal: m.eventsCount })));
     const onPop = (e) => setRoute(e.state?.route ?? { tab: 'list' });
     const onVisible = () => document.visibilityState === 'visible' && reload().then(() => runSync());
@@ -92,6 +95,13 @@ export function App() {
     const t = setTimeout(() => runSync(), 2500);
     return () => clearTimeout(t);
   }, [pending, data?.settings.google?.sheetId]);
+
+  // Список відкрито (наприклад, у магазині вдвох) — забираємо зміни інших кожні 20 секунд.
+  useEffect(() => {
+    if (route.screen || route.tab !== 'list' || !data?.settings.google?.sheetId) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && runSync(), 20000);
+    return () => clearInterval(t);
+  }, [route.screen, route.tab, data?.settings.google?.sheetId]);
 
   const week = useMemo(() => data && buildWeek(data.products, data.events, data.settings, today), [data, today]);
 
@@ -199,9 +209,71 @@ export function App() {
       await reload();
       navigate(list.length ? { tab: 'list', screen: 'check' } : { tab: 'list' });
     },
+    // Спільна комора.
+    loadMembers: async () => {
+      const g = settingsRef.current?.google;
+      if (!g?.sheetId) return [];
+      const list = await sheetsApi(await getToken({ hint: g.email })).members(g.sheetId);
+      setMembers(list);
+      await setMeta('members', list);
+      return list;
+    },
+    invite: async (email) => {
+      const g = settingsRef.current?.google;
+      const token = await getToken({ interactive: true, hint: g.email });
+      await sheetsApi(token).invite(g.sheetId, email.trim());
+      await act.loadMembers();
+      showToast(`Запрошення надіслано: ${email.trim()}`);
+    },
+    removeMember: async (m) => {
+      const g = settingsRef.current?.google;
+      const token = await getToken({ interactive: true, hint: g.email });
+      await sheetsApi(token).removeMember(g.sheetId, m.id);
+      await act.loadMembers();
+      showToast(`${m.name || m.email}: доступ забрано`);
+    },
+    // Приєднатися до таблиці, якою поділились: дані на цьому телефоні замінюються спільними.
+    joinShared: async () => {
+      const hint = settingsRef.current?.google?.email;
+      const token = await getToken({ interactive: true, hint });
+      const profile = await fetchProfile(token);
+      const picked = await pickSharedSheet(token);
+      if (!picked) return false;
+      await sheetsApi(token).checkKomora(picked.id);
+      const current = (await loadAll()).settings;
+      const google = { ...profile, sheetId: picked.id };
+      await importBackup({ app: 'komora', products: [], events: [], settings: current }); // очистити телефон і чергу
+      await saveSettings({ ...current, google, welcomed: true });
+      setAuthor(profile.email);
+      await resetSyncState();
+      settingsRef.current = { ...current, google };
+      history.replaceState({ route: { tab: 'list' } }, '');
+      setRoute({ tab: 'list' });
+      await reload();
+      await runSync();
+      act.loadMembers().catch(() => {});
+      showToast('Ви приєдналися до спільної комори');
+      return true;
+    },
+    // Вийти зі спільної: забрати свій доступ. Дані на телефоні лишаються, таблицю можна створити свою.
+    leaveShared: async () => {
+      const g = settingsRef.current?.google;
+      const token = await getToken({ interactive: true, hint: g.email });
+      const api = sheetsApi(token);
+      const me = (await api.members(g.sheetId)).find((m) => m.email.toLowerCase() === g.email.toLowerCase());
+      if (me && me.role !== 'owner') await api.removeMember(g.sheetId, me.id);
+      await patchSettings({ google: null });
+      setMembers([]);
+      await setMeta('members', []);
+      setSync({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
+      await reload();
+      showToast('Ви вийшли зі спільної комори. Увійдіть знову, щоб вести свою');
+    },
     disconnect: async () => {
       await signOut();
       await patchSettings({ google: null });
+      setMembers([]);
+      await setMeta('members', []);
       setAuthor('');
       setSync({ status: 'idle', error: null, lastSync: null, eventsTotal: null });
       await reload();
@@ -267,7 +339,7 @@ export function App() {
     return { product: p, state, ...forecast(p, state, data.settings, today) };
   };
 
-  const common = { week, data, today, pending, sync, act, open, back };
+  const common = { week, data, today, pending, sync, members, act, open, back };
   let screen;
   if (!data.settings.welcomed) {
     return (
